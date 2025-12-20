@@ -1646,6 +1646,65 @@ esp_err_t handler_prevalue(httpd_req_t *req)
     return ESP_OK;
 }
 
+esp_err_t handler_overview_json(httpd_req_t* req)
+{
+#ifdef DEBUG_DETAIL_ON
+    LogFile.WriteHeapInfo("handler_overview_json - Start");
+#endif
+
+    std::string json = "{";
+
+    // Get value, prevalue, raw, error data
+    std::string value_data = flowctrl.getReadoutAll(READOUT_TYPE_VALUE);
+    addJsonString(json, "value", value_data, true);
+
+    std::string prevalue_data = flowctrl.getReadoutAll(READOUT_TYPE_PREVALUE);
+    addJsonString(json, "prevalue", prevalue_data);
+
+    std::string raw_data = flowctrl.getReadoutAll(READOUT_TYPE_RAWVALUE);
+    addJsonString(json, "raw", raw_data);
+
+    std::string error_data = flowctrl.getReadoutAll(READOUT_TYPE_ERROR);
+    addJsonString(json, "error", error_data);
+
+    if (bTaskAutoFlowCreated)
+    {
+        std::string statusflow = flowctrl.getActStatusWithTime();
+        addJsonString(json, "statusflow", statusflow);
+    }
+    else
+    {
+        addJsonString(json, "statusflow", "Flow task not yet created");
+    }
+
+    std::string date = getCurrentTimeString("%Y-%m-%d %H:%M:%S");
+    addJsonString(json, "date", date);
+
+    int cputemp = (int)temperatureRead();
+    addJsonNumber(json, "cputemp", cputemp);
+
+    int rssi = get_WIFI_RSSI();
+    addJsonNumber(json, "rssi", rssi);
+
+    std::string uptime = getFormatedUptime(false);
+    addJsonString(json, "uptime", uptime);
+
+    int round = getCountFlowRounds();
+    addJsonNumber(json, "round", round);
+
+    json += "}";
+
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_send(req, json.c_str(), json.length());
+
+#ifdef DEBUG_DETAIL_ON
+    LogFile.WriteHeapInfo("handler_overview_json - Done");
+#endif
+
+    return ESP_OK;
+}
+
 void task_autodoFlow(void *pvParameter)
 {
     int64_t fr_start, fr_delta_ms;
@@ -1892,6 +1951,11 @@ void register_server_main_flow_task_uri(httpd_handle_t server)
     camuri.uri = "/metrics";
     camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_openmetrics);
     camuri.user_ctx = (void *)"metrics";
+    httpd_register_uri_handler(server, &camuri);
+
+    camuri.uri = "/overview_json";
+    camuri.handler = APPLY_BASIC_AUTH_FILTER(handler_overview_json);
+    camuri.user_ctx = (void*)"OverviewData";
     httpd_register_uri_handler(server, &camuri);
 
     /** when adding a new handler, make sure to increment the value for config.max_uri_handlers in `main/server_main.cpp` */
