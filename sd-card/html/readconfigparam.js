@@ -284,6 +284,7 @@ function ParseConfig() {
     param[catname] = new Object();
     ParamAddValue(param, catname, "LogLevel");
     ParamAddValue(param, catname, "LogfilesRetention");
+    ParamAddValue(param, catname, "KeepLogsInMemory");
 
     var catname = "System";
     category[catname] = new Object();
@@ -347,6 +348,12 @@ function ParseConfig() {
         param["DataLogging"]["DataFilesRetention"]["found"] = true;
         param["DataLogging"]["DataFilesRetention"]["enabled"] = true;
         param["DataLogging"]["DataFilesRetention"]["value1"] = "3";
+    }
+
+    if (param["Debug"]["KeepLogsInMemory"]["found"] == false) {
+        param["Debug"]["KeepLogsInMemory"]["found"] = true;
+        param["Debug"]["KeepLogsInMemory"]["enabled"] = true;
+        param["Debug"]["KeepLogsInMemory"]["value1"] = "false";
     }
 
     // Downward compatibility: Create RSSIThreshold if not available

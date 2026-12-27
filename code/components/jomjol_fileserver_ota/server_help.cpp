@@ -160,8 +160,25 @@ const char *get_path_from_uri(char *dest, const char *base_path, const char *uri
     strcpy(dest, base_path);
     strlcpy(dest + base_pathlen, uri, pathlen + 1);
 
-    /* Return pointer to path, skipping the base */
-    return dest + base_pathlen;
+    std::string fullPath = dest;
+    std::string mappedPath = LogFile.MapDataPath(fullPath);
+
+    if (mappedPath == fullPath)
+    {
+        /* Return pointer to path, skipping the base */
+        return dest + base_pathlen;
+    }
+
+    if (mappedPath.size() + 1 + pathlen + 1 > destsize)
+    {
+        return NULL;
+    }
+
+    // dest keeps the RAM disk path for file access and, after its terminator, the URI path that callers show and link
+    strcpy(dest, mappedPath.c_str());
+    char *uriPath = dest + mappedPath.size() + 1;
+    strcpy(uriPath, fullPath.c_str() + base_pathlen);
+    return uriPath;
 }
 
 /* Set HTTP response content type according to file extension */

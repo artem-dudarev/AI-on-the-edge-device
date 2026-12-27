@@ -83,6 +83,7 @@ extern std::string getHTMLversion(void);
 extern std::string getHTMLcommit(void);
 
 std::vector<std::string> splitString(const std::string &str);
+bool readKeepLogsInMemory(void);
 void migrateConfiguration(void);
 bool setCpuFrequency(void);
 
@@ -240,6 +241,11 @@ extern "C" void app_main(void)
     // SD card: Create log directories (if not already existing)
     // ********************************************
     LogFile.CreateLogDirectories(); // mandatory for logging + image saving
+
+    if (readKeepLogsInMemory())
+    {
+        LogFile.KeepLogsInMemory();
+    }
 
     // ********************************************
     // Highlight start of logfile logging
@@ -569,6 +575,44 @@ extern "C" void app_main(void)
     { // Any other error is critical and makes running the flow impossible. Init is going to abort.
         LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Initialization failed. Flow task start aborted. Loading reduced web interface...");
     }
+}
+
+bool readKeepLogsInMemory(void)
+{
+    ConfigFile configFile = ConfigFile(CONFIG_FILE);
+
+    if (!configFile.ConfigFileExists())
+    {
+        return false;
+    }
+
+    std::string line = "";
+    bool disabledLine = false;
+    bool eof = false;
+
+    while ((!configFile.GetNextParagraph(line, disabledLine, eof) ||
+            (line.compare("[Debug]") != 0)) &&
+           !eof)
+    {
+    }
+
+    if (eof || disabledLine)
+    {
+        return false;
+    }
+
+    while (configFile.getNextLine(&line, disabledLine, eof) &&
+           !configFile.isNewParagraph(line))
+    {
+        std::vector<std::string> splitted = ZerlegeZeile(line);
+
+        if ((toUpper(splitted[0]) == "KEEPLOGSINMEMORY") && (splitted.size() > 1))
+        {
+            return alphanumericToBoolean(splitted[1]);
+        }
+    }
+
+    return false;
 }
 
 void migrateConfiguration(void)

@@ -53,6 +53,7 @@ struct file_server_data
 };
 
 static esp_err_t send_logfile(httpd_req_t *req, bool send_full_file);
+static esp_err_t send_memory_log(httpd_req_t *req, bool send_full_file);
 static esp_err_t send_datafile(httpd_req_t *req, bool send_full_file);
 
 esp_err_t get_numbers_file_handler(httpd_req_t *req)
@@ -77,13 +78,13 @@ esp_err_t get_data_file_handler(httpd_req_t *req)
     std::string _filename, _fileext;
     size_t pos = 0;
 
-    const char verz_name[] = "/sdcard/log/data";
+    std::string verz_name = LogFile.MapDataPath("/sdcard/log/data");
     ESP_LOGD(TAG, "Suche data files in /sdcard/log/data");
 
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_type(req, "text/plain");
 
-    DIR *dir = opendir(verz_name);
+    DIR *dir = opendir(verz_name.c_str());
     while ((entry = readdir(dir)) != NULL)
     {
         _filename = std::string(entry->d_name);
@@ -227,8 +228,7 @@ static esp_err_t http_resp_dir_html(httpd_req_t *req, const char *dirpath, const
     httpd_resp_sendstr_chunk(req, "<script type=\"text/javascript\" src=\"/file_server.js\"></script>");
     httpd_resp_sendstr_chunk(req, "<script type=\"text/javascript\">initFileServer();</script>");
 
-    std::string _zw = std::string(dirpath);
-    _zw = _zw.substr(8, _zw.length() - 8);
+    std::string _zw = std::string(uripath).substr(1);
     _zw = "/delete/" + _zw + "?task=deldircontent";
 
     // Send file-list table definition and column labels
@@ -433,6 +433,12 @@ static esp_err_t send_datafile(httpd_req_t *req, bool send_full_file)
 static esp_err_t send_logfile(httpd_req_t *req, bool send_full_file)
 {
     LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "log_get_last_part_handler");
+
+    if (LogFile.GetKeepLogsInMemory())
+    {
+        return send_memory_log(req, send_full_file);
+    }
+
     FILE *fd = NULL;
     // struct stat file_stat;
     ESP_LOGI(TAG, "uri: %s", req->uri);
@@ -518,6 +524,40 @@ static esp_err_t send_logfile(httpd_req_t *req, bool send_full_file)
     /* Close file after sending complete */
     fclose(fd);
     ESP_LOGD(TAG, "File sending complete");
+    return ESP_OK;
+}
+
+static esp_err_t send_memory_log(httpd_req_t *req, bool send_full_file)
+{
+    char *chunk = ((struct file_server_data *)req->user_ctx)->scratch;
+    uint64_t end = LogFile.GetMemoryLogEnd();
+    uint64_t position = send_full_file ? 0 : end - std::min(end, (uint64_t)LOGFILE_LAST_PART_BYTES);
+    size_t chunksize = LogFile.ReadMemoryLog(position, end, chunk, SERVER_FILER_SCRATCH_BUFSIZE);
+    size_t skipped = 0;
+
+    if (position > chunksize)
+    {
+        char *lineEnd = (char *)memchr(chunk, '\n', chunksize);
+        skipped = (lineEnd != NULL) ? (lineEnd + 1 - chunk) : chunksize;
+    }
+
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_type(req, "text/plain");
+
+    while (chunksize > 0)
+    {
+        if ((chunksize > skipped) && (httpd_resp_send_chunk(req, chunk + skipped, chunksize - skipped) != ESP_OK))
+        {
+            LogFile.WriteToFile(ESP_LOG_ERROR, TAG, "Log sending failed!");
+            httpd_resp_sendstr_chunk(req, NULL);
+            return ESP_FAIL;
+        }
+
+        skipped = 0;
+        chunksize = LogFile.ReadMemoryLog(position, end, chunk, SERVER_FILER_SCRATCH_BUFSIZE);
+    }
+
+    httpd_resp_send_chunk(req, NULL, 0);
     return ESP_OK;
 }
 
@@ -788,7 +828,7 @@ static esp_err_t upload_post_handler(httpd_req_t *req)
     }
     else
     { // Return file server page
-        std::string directory = std::string(filepath);
+        std::string directory = std::string(((struct file_server_data *)req->user_ctx)->base_path) + filename;
         size_t zw = directory.find("/");
         size_t found = zw;
         while (zw != std::string::npos)
@@ -874,7 +914,7 @@ static esp_err_t delete_post_handler(httpd_req_t *req)
         zw = std::string(filename);
         zw = zw.substr(0, zw.length() - 1);
         directory = "/fileserver" + zw + "/";
-        zw = "/sdcard" + zw;
+        zw = LogFile.MapDataPath("/sdcard" + zw);
         ESP_LOGD(TAG, "Directory to delete: %s", zw.c_str());
 
         delete_all_in_directory(zw);
@@ -927,7 +967,7 @@ static esp_err_t delete_post_handler(httpd_req_t *req)
         LogFile.WriteToFile(ESP_LOG_DEBUG, TAG, "File deleted: " + string(filename));
         ESP_LOGI(TAG, "File deletion completed");
 
-        directory = std::string(filepath);
+        directory = std::string(((struct file_server_data *)req->user_ctx)->base_path) + filename;
         size_t zw = directory.find("/");
         size_t found = zw;
         while (zw != std::string::npos)

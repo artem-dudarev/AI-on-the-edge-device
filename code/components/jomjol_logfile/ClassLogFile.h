@@ -6,6 +6,8 @@
 
 #include <string>
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 
 
 class ClassLogFile
@@ -14,11 +16,19 @@ private:
     std::string logroot;
     std::string logfile;
     std::string dataroot;
+    std::string sdDataroot;
     std::string datafile;
     unsigned short logFileRetentionInDays;
     unsigned short dataLogRetentionInDays;
     bool doDataLogToSD;
     esp_log_level_t loglevel;
+    bool keepLogsInMemory;
+    char *memoryLog;
+    uint64_t memoryLogWritten;
+    SemaphoreHandle_t memoryLogMutex;
+
+    void WriteToMemoryLog(const std::string &message);
+    void FreeDataDiskSpace(const char *currentFileName);
 public:
     ClassLogFile(std::string _logpath, std::string _logfile, std::string _logdatapath, std::string _datafile);
 
@@ -29,6 +39,12 @@ public:
     void SetDataLogRetention(unsigned short _DataLogRetentionInDays);
     void SetDataLogToSD(bool _doDataLogToSD);
     bool GetDataLogToSD();
+
+    bool KeepLogsInMemory();
+    bool GetKeepLogsInMemory();
+    uint64_t GetMemoryLogEnd();
+    size_t ReadMemoryLog(uint64_t &position, uint64_t end, char *buffer, size_t length);
+    std::string MapDataPath(const std::string &path);
 
     void WriteToFile(esp_log_level_t level, std::string tag, std::string message, bool _time);
     void WriteToFile(esp_log_level_t level, std::string tag, std::string message);

@@ -50,6 +50,10 @@
     * If commented out, the logfile gets opened/closed for each log measage (old behaviour) */
     // ClassLogFile
     //#define KEEP_LOGFILE_OPEN_FOR_APPENDING
+    #define MEMORY_LOG_BYTES (128 * 1024)
+    #define DATA_RAM_DISK_PATH "/ram"
+    #define DATA_RAM_DISK_BYTES (192 * 1024)
+    #define DATA_RAM_DISK_MIN_FREE_BYTES (48 * 1024)
 
   //****************************************
 

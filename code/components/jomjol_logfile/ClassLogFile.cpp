@@ -16,6 +16,8 @@ extern "C" {
 
 #include "Helper.h"
 #include "time_sntp.h"
+#include "RamDisk.h"
+#include "esp_heap_caps.h"
 #include "../../include/defines.h"
 
 static const char *TAG = "LOGFILE";
@@ -49,6 +51,11 @@ void ClassLogFile::WriteToData(std::string _timestamp, std::string _name, std::s
     std::string zwtime;
 
     ESP_LOGD(TAG, "Datalogfile: %s", logpath.c_str());
+
+    if (keepLogsInMemory) {
+        FreeDataDiskSpace(buffer);
+    }
+
     pFile = fopen(logpath.c_str(), "a+");
 
     if (pFile!=NULL) {
@@ -76,6 +83,37 @@ void ClassLogFile::WriteToData(std::string _timestamp, std::string _name, std::s
         ESP_LOGE(TAG, "Can't open data file %s", logpath.c_str());
     }
 
+}
+
+
+void ClassLogFile::FreeDataDiskSpace(const char *currentFileName)
+{
+    while (GetRamDiskFreeBytes() < DATA_RAM_DISK_MIN_FREE_BYTES) {
+        DIR *dir = opendir(dataroot.c_str());
+
+        if (dir == NULL) {
+            return;
+        }
+
+        std::string oldestFileName;
+        struct dirent *entry;
+
+        while ((entry = readdir(dir)) != NULL) {
+            if ((entry->d_type == DT_REG) &&
+                (strcmp(entry->d_name, currentFileName) != 0) &&
+                (oldestFileName.empty() || (strcmp(entry->d_name, oldestFileName.c_str()) < 0))) {
+                oldestFileName = entry->d_name;
+            }
+        }
+
+        closedir(dir);
+
+        if (oldestFileName.empty() || (unlink((dataroot + "/" + oldestFileName).c_str()) != 0)) {
+            return;
+        }
+
+        WriteToFile(ESP_LOG_INFO, TAG, "Deleted " + oldestFileName + " to free RAM disk space");
+    }
 }
 
 
@@ -133,6 +171,73 @@ void ClassLogFile::SetDataLogToSD(bool _doDataLogToSD){
 
 bool ClassLogFile::GetDataLogToSD(){
     return doDataLogToSD;
+}
+
+
+bool ClassLogFile::KeepLogsInMemory()
+{
+    memoryLogMutex = xSemaphoreCreateMutex();
+    memoryLog = (char *) heap_caps_malloc(MEMORY_LOG_BYTES, MALLOC_CAP_SPIRAM);
+
+    if ((memoryLogMutex == NULL) || (memoryLog == NULL) || !MountRamDisk(DATA_RAM_DISK_PATH, DATA_RAM_DISK_BYTES)) {
+        heap_caps_free(memoryLog);
+        memoryLog = NULL;
+        WriteToFile(ESP_LOG_ERROR, TAG, "Failed to keep logs in memory, logs are written to the SD card");
+        return false;
+    }
+
+    dataroot = DATA_RAM_DISK_PATH;
+    keepLogsInMemory = true;
+    WriteToFile(ESP_LOG_INFO, TAG, "Logs are kept in memory");
+    return true;
+}
+
+
+bool ClassLogFile::GetKeepLogsInMemory()
+{
+    return keepLogsInMemory;
+}
+
+
+uint64_t ClassLogFile::GetMemoryLogEnd()
+{
+    xSemaphoreTake(memoryLogMutex, portMAX_DELAY);
+    uint64_t end = memoryLogWritten;
+    xSemaphoreGive(memoryLogMutex);
+
+    return end;
+}
+
+
+size_t ClassLogFile::ReadMemoryLog(uint64_t &position, uint64_t end, char *buffer, size_t length)
+{
+    xSemaphoreTake(memoryLogMutex, portMAX_DELAY);
+
+    uint64_t oldest = (memoryLogWritten > MEMORY_LOG_BYTES) ? (memoryLogWritten - MEMORY_LOG_BYTES) : 0;
+    position = std::max(position, oldest);
+
+    size_t count = (end > position) ? (size_t) std::min((uint64_t) length, end - position) : 0;
+    size_t start = position % MEMORY_LOG_BYTES;
+    size_t firstPart = std::min(count, (size_t) MEMORY_LOG_BYTES - start);
+
+    memcpy(buffer, memoryLog + start, firstPart);
+    memcpy(buffer + firstPart, memoryLog, count - firstPart);
+    position += count;
+
+    xSemaphoreGive(memoryLogMutex);
+    return count;
+}
+
+
+std::string ClassLogFile::MapDataPath(const std::string &path)
+{
+    if (!keepLogsInMemory ||
+        (path.compare(0, sdDataroot.size(), sdDataroot) != 0) ||
+        ((path.size() > sdDataroot.size()) && (path[sdDataroot.size()] != '/'))) {
+        return path;
+    }
+
+    return dataroot + path.substr(sdDataroot.size());
 }
 
 
@@ -211,6 +316,10 @@ void ClassLogFile::WriteToFile(esp_log_level_t level, std::string tag, std::stri
 
     std::string fullmessage = "[" + formatedUptime + "] "  + ntpTime + "\t<" + loglevelString + ">\t" + message + "\n";
 
+    if (keepLogsInMemory) {
+        WriteToMemoryLog(fullmessage);
+        return;
+    }
 
 #ifdef KEEP_LOGFILE_OPEN_FOR_APPENDING
     if (fileNameDateNew != fileNameDate) { // Filename changed
@@ -244,6 +353,24 @@ void ClassLogFile::WriteToFile(esp_log_level_t level, std::string tag, std::stri
     fputs(fullmessage.c_str(), pLogFile);
     fclose(pLogFile);
 #endif
+}
+
+
+void ClassLogFile::WriteToMemoryLog(const std::string &message)
+{
+    size_t length = std::min(message.size(), (size_t) MEMORY_LOG_BYTES);
+    const char *source = message.data() + message.size() - length;
+
+    xSemaphoreTake(memoryLogMutex, portMAX_DELAY);
+
+    size_t start = (memoryLogWritten + message.size() - length) % MEMORY_LOG_BYTES;
+    size_t firstPart = std::min(length, (size_t) MEMORY_LOG_BYTES - start);
+
+    memcpy(memoryLog + start, source, firstPart);
+    memcpy(memoryLog, source + firstPart, length - firstPart);
+    memoryLogWritten += message.size();
+
+    xSemaphoreGive(memoryLogMutex);
 }
 
 
@@ -295,7 +422,7 @@ std::string ClassLogFile::GetCurrentFileName()
 
 void ClassLogFile::RemoveOldLogFile()
 {
-    if (logFileRetentionInDays == 0) {
+    if (keepLogsInMemory || (logFileRetentionInDays == 0)) {
         return;
     }
 
@@ -424,8 +551,13 @@ ClassLogFile::ClassLogFile(std::string _logroot, std::string _logfile, std::stri
     logfile =  _logfile;
     datafile = _datafile;
     dataroot = _logdatapath;
+    sdDataroot = _logdatapath;
     logFileRetentionInDays = 3;
     dataLogRetentionInDays = 3;
     doDataLogToSD = true;
     loglevel = ESP_LOG_INFO;
+    keepLogsInMemory = false;
+    memoryLog = NULL;
+    memoryLogWritten = 0;
+    memoryLogMutex = NULL;
 }

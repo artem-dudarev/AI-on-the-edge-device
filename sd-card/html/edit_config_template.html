@@ -2061,6 +2061,19 @@
             <td>$TOOLTIP_Debug_LogfilesRetention</td>
         </tr>
 
+        <tr>
+            <td class="indent1">
+                <class id="Debug_KeepLogsInMemory_text" style="color:black;">Keep Logs In Memory</class>
+            </td>
+            <td>
+                <select id="Debug_KeepLogsInMemory_value1">
+                    <option value="true">enabled (true)</option>
+                    <option value="false" selected>disabled (false)</option>
+                </select>
+            </td>
+            <td>$TOOLTIP_Debug_KeepLogsInMemory</td>
+        </tr>
+
         <!------------- System ------------------>
         <tr style="border-bottom: 2px solid lightgray;">
             <td colspan="3" style="padding-left: 0px; padding-bottom: 3px;"><h4>System</h4></td>
@@ -2438,6 +2451,7 @@ function UpdateInput() {
 
     WriteParameter(param, category, "Debug", "LogLevel", false);
     WriteParameter(param, category, "Debug", "LogfilesRetention", false);
+    WriteParameter(param, category, "Debug", "KeepLogsInMemory", false);
 
     WriteParameter(param, category, "System", "Tooltip", false);
     WriteParameter(param, category, "System", "TimeZone", true);
@@ -2615,6 +2629,7 @@ function ReadParameterAll() {
 
     ReadParameter(param, "Debug", "LogLevel", false);
     ReadParameter(param, "Debug", "LogfilesRetention", false);
+    ReadParameter(param, "Debug", "KeepLogsInMemory", false);
 
     ReadParameter(param, "System", "Tooltip", false);
     ReadParameter(param, "System", "TimeZone", true);
