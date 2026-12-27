@@ -484,6 +484,7 @@ function getCamConfig() {
 
     param["System"]["Tooltip"]["enabled"] = true;
     param["Alignment"]["InitialRotate"]["enabled"] = true;
+    param["Alignment"]["AntiAliasing"]["enabled"] = true;
 			
     param["TakeImage"]["WaitBeforeTakingPicture"]["enabled"] = true;
     param["TakeImage"]["CamGainceiling"]["enabled"] = true;		// Image gain (GAINCEILING_x2, x4, x8, x16, x32, x64 or x128)
@@ -525,6 +526,11 @@ function getCamConfig() {
     if (!param["Alignment"]["InitialRotate"]["found"]) {
         param["Alignment"]["InitialRotate"]["found"] = true;
         param["Alignment"]["InitialRotate"].value1 = 'false';
+    }
+
+    if (!param["Alignment"]["AntiAliasing"]["found"]) {
+        param["Alignment"]["AntiAliasing"]["found"] = true;
+        param["Alignment"]["AntiAliasing"].value1 = 'false';
     }
 
     if (!param["TakeImage"]["WaitBeforeTakingPicture"]["found"]) {

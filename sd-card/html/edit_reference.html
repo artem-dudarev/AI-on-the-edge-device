@@ -328,6 +328,23 @@
             </td>
 			<td>$TOOLTIP_TakeImage_CamSaturation</td>
         </tr>
+
+        <tr>
+            <td class="indent1">
+				<class id="Alignment_AntiAliasing_text" style="color:black;">AntiAliasing:</class>
+			</td>
+            <td>
+                <select id="Alignment_AntiAliasing_value1">
+                    <option value="true">enabled (true)</option>
+                    <option value="false" selected>disabled (false)</option>
+                </select>
+            </td>
+			<td>$TOOLTIP_Alignment_AntiAliasing</td>
+
+            <td></td>
+            <td></td>
+            <td></td>
+        </tr>
 		
         <tr class="expert">
 			<td class="indent1">
@@ -553,6 +570,7 @@
 			EnDisableItem(true, param, category, "TakeImage", "CamContrast", false);
 
 			EnDisableItem(true, param, category, "TakeImage", "CamAutoSharpness", false);
+			EnDisableItem(true, param, category, "Alignment", "AntiAliasing", false);
 			
             if(!document.getElementById("TakeImage_CamAutoSharpness_value1").selectedIndex) {
 				EnDisableItem(false, param, category, "TakeImage", "CamSharpness", false);				
@@ -965,6 +983,7 @@
 			WriteParameter(param, category, "TakeImage", "CamSaturation", false, true);
 			WriteParameter(param, category, "TakeImage", "CamSharpness", false, true);
 			WriteParameter(param, category, "TakeImage", "CamAutoSharpness", false);
+			WriteParameter(param, category, "Alignment", "AntiAliasing", false);
 
 			WriteParameter(param, category, "TakeImage", "CamZoom", false);
 			WriteParameter(param, category, "TakeImage", "CamZoomOffsetX", false);
@@ -996,6 +1015,7 @@
 			EnDisableItem(false, param, category, "TakeImage", "CamContrast", false);
 			EnDisableItem(false, param, category, "TakeImage", "CamSharpness", false);
 			EnDisableItem(false, param, category, "TakeImage", "CamAutoSharpness", false);
+			EnDisableItem(false, param, category, "Alignment", "AntiAliasing", false);
 
 			EnDisableItem(false, param, category, "TakeImage", "CamZoom", false);
 			EnDisableItem(false, param, category, "TakeImage", "CamZoomOffsetX", false);
@@ -1038,6 +1058,7 @@
         function SaveReference(){
             param["Alignment"]["InitialRotate"].value1 = (Number(document.getElementById("PreRotateAngle_value1").value) + 
                                                             Number(document.getElementById("FineRotate_value1").value)).toFixed(1);
+			ReadParameter(param, "Alignment", "AntiAliasing", false);
 
 			ReadParameter(param, "TakeImage", "CamBrightness", false);
 			ReadParameter(param, "TakeImage", "CamContrast", false);
